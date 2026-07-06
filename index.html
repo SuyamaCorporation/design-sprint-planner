@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>デザインスプリント 5日間プランナー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-blue-50 min-h-screen">
+<div class="max-w-4xl mx-auto px-4 py-8">
+  <header class="text-center mb-8">
+    <h1 class="text-3xl font-bold text-blue-800">🚀 デザインスプリント 5日間プランナー</h1>
+    <p class="text-blue-600 mt-2">Google式デザインスプリントを5日間で管理</p>
+  </header>
+
+  <!-- Day tabs -->
+  <div class="flex gap-1 mb-6 bg-white rounded-2xl p-2 shadow overflow-x-auto" role="tablist" aria-label="デザインスプリント日程">
+    <button onclick="showDay(0)" id="tab-0" class="day-tab flex-1 py-2 rounded-xl text-sm font-bold transition-colors bg-blue-500 text-white" role="tab" aria-selected="true" tabindex="0">Day 1<br>Map</button>
+    <button onclick="showDay(1)" id="tab-1" class="day-tab flex-1 py-2 rounded-xl text-sm font-bold transition-colors text-gray-600" role="tab" aria-selected="false" tabindex="-1">Day 2<br>Sketch</button>
+    <button onclick="showDay(2)" id="tab-2" class="day-tab flex-1 py-2 rounded-xl text-sm font-bold transition-colors text-gray-600" role="tab" aria-selected="false" tabindex="-1">Day 3<br>Decide</button>
+    <button onclick="showDay(3)" id="tab-3" class="day-tab flex-1 py-2 rounded-xl text-sm font-bold transition-colors text-gray-600" role="tab" aria-selected="false" tabindex="-1">Day 4<br>Prototype</button>
+    <button onclick="showDay(4)" id="tab-4" class="day-tab flex-1 py-2 rounded-xl text-sm font-bold transition-colors text-gray-600" role="tab" aria-selected="false" tabindex="-1">Day 5<br>Test</button>
+  </div>
+
+  <!-- Day panels -->
+  <div id="panels"></div>
+
+  <!-- Actions -->
+  <div class="flex gap-3 mt-6">
+    <button onclick="savePlan()" class="flex-1 bg-blue-500 text-white py-3 rounded-xl font-bold hover:bg-blue-600 transition-colors" aria-label="保存">
+      💾 保存
+    </button>
+    <button onclick="exportMarkdown()" class="flex-1 bg-gray-100 text-gray-700 py-3 rounded-xl font-bold hover:bg-gray-200 transition-colors" aria-label="Markdownとしてコピー">
+      📋 Markdown出力
+    </button>
+  </div>
+  <div id="save-msg" class="text-center text-green-600 font-medium mt-3 hidden">保存しました！</div>
+  <div id="copy-msg" class="text-center text-blue-600 font-medium mt-3 hidden">クリップボードにコピーしました！</div>
+</div>
+
+<script>
+const KEY = "design-sprint-planner";
+const days = [
+  { title: "Day 1: Map", subtitle: "問題をマッピングし、長期目標を設定する", color: "blue" },
+  { title: "Day 2: Sketch", subtitle: "既存のアイデアを調査し、解決策をスケッチする", color: "purple" },
+  { title: "Day 3: Decide", subtitle: "最良の解決策を決定しストーリーボードを作成する", color: "indigo" },
+  { title: "Day 4: Prototype", subtitle: "現実的なプロトタイプを高速に構築する", color: "teal" },
+  { title: "Day 5: Test", subtitle: "ユーザーテストを実施し、フィードバックを収集する", color: "green" },
+];
+
+let data = JSON.parse(localStorage.getItem(KEY) || "{}");
+let currentDay = 0;
+
+function getDay(d) {
+  if (!data[d]) data[d] = { goal: "", participants: "", actions: ["","",""], done: false };
+  return data[d];
+}
+
+function buildPanel(d) {
+  const day = days[d];
+  const dd = getDay(d);
+  const c = day.color;
+  return `
+  <div id="panel-${d}" class="day-panel hidden bg-white rounded-2xl shadow p-6">
+    <div class="flex items-start justify-between mb-4">
+      <div>
+        <h2 class="text-xl font-bold text-${c}-700">${day.title}</h2>
+        <p class="text-gray-500 text-sm mt-1">${day.subtitle}</p>
+      </div>
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" class="w-5 h-5 accent-${c}-500" aria-label="${day.title}完了チェック"
+          ${dd.done ? "checked" : ""} onchange="toggleDone(${d}, this.checked)">
+        <span class="text-sm font-medium text-gray-600">完了</span>
+      </label>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1" for="goal-${d}">🎯 ゴール・目標</label>
+        <textarea id="goal-${d}" rows="3" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-${c}-400"
+          aria-label="${day.title}のゴール"
+          placeholder="例：ユーザーが抱える最大の課題は何か？を明確にする">${escVal(dd.goal)}</textarea>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1" for="participants-${d}">👥 参加者</label>
+        <input id="participants-${d}" type="text" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-${c}-400"
+          aria-label="${day.title}の参加者"
+          placeholder="例：PM・デザイナー・エンジニア・マーケ"
+          value="${escVal(dd.participants)}">
+      </div>
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <label class="text-sm font-medium text-gray-700">✅ アクションアイテム</label>
+          <button onclick="addAction(${d})" class="text-xs text-${c}-600 hover:text-${c}-800" aria-label="アクションアイテムを追加">＋ 追加</button>
+        </div>
+        <div id="actions-${d}" class="space-y-2">
+          ${dd.actions.map((a, i) => actionItem(d, i, a, c)).join("")}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function actionItem(d, i, val, c) {
+  return `<div class="flex gap-2 items-center" id="action-row-${d}-${i}">
+    <input type="text" class="flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-${c}-400"
+      aria-label="アクションアイテム${i+1}"
+      placeholder="アクションアイテムを入力..."
+      value="${escVal(val)}">
+    <button onclick="removeAction(${d},${i})" class="text-gray-300 hover:text-red-400 text-lg" aria-label="このアクションを削除">✕</button>
+  </div>`;
+}
+
+function escVal(s) { return (s||"").replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
+function unesc(s) { return (s||"").replace(/&quot;/g,'"').replace(/&lt;/g,"<"); }
+
+function collectDay(d) {
+  const dd = getDay(d);
+  dd.goal = document.getElementById(`goal-${d}`)?.value || dd.goal;
+  dd.participants = document.getElementById(`participants-${d}`)?.value || dd.participants;
+  const rows = document.querySelectorAll(`#actions-${d} input[type="text"]`);
+  dd.actions = Array.from(rows).map(r => r.value);
+  data[d] = dd;
+}
+
+function toggleDone(d, val) {
+  collectDay(d);
+  data[d].done = val;
+  updateTabs();
+}
+
+function addAction(d) {
+  collectDay(d);
+  data[d].actions.push("");
+  renderPanel(d);
+}
+
+function removeAction(d, i) {
+  collectDay(d);
+  data[d].actions.splice(i, 1);
+  renderPanel(d);
+}
+
+function renderPanel(d) {
+  const container = document.getElementById(`panel-${d}`);
+  const wasHidden = container.classList.contains("hidden");
+  const tmp = document.createElement("div");
+  tmp.innerHTML = buildPanel(d);
+  const newPanel = tmp.firstElementChild;
+  if (!wasHidden) newPanel.classList.remove("hidden");
+  container.replaceWith(newPanel);
+}
+
+function showDay(d) {
+  collectDay(currentDay);
+  currentDay = d;
+  days.forEach((_, i) => {
+    document.getElementById(`panel-${i}`).classList.toggle("hidden", i !== d);
+    const tab = document.getElementById(`tab-${i}`);
+    if (i === d) {
+      tab.classList.add("bg-blue-500","text-white");
+      tab.classList.remove("text-gray-600");
+      tab.setAttribute("aria-selected","true");
+      tab.tabIndex = 0;
+    } else {
+      tab.classList.remove("bg-blue-500","text-white");
+      tab.classList.add("text-gray-600");
+      tab.setAttribute("aria-selected","false");
+      tab.tabIndex = -1;
+    }
+  });
+}
+
+function updateTabs() {
+  days.forEach((_, i) => {
+    const tab = document.getElementById(`tab-${i}`);
+    const dd = getDay(i);
+    if (dd.done) {
+      tab.style.textDecoration = "none";
+      tab.innerHTML = tab.innerHTML.replace(/✓ ?/, "") + " ✓";
+    }
+  });
+}
+
+function savePlan() {
+  collectDay(currentDay);
+  localStorage.setItem(KEY, JSON.stringify(data));
+  const msg = document.getElementById("save-msg");
+  msg.classList.remove("hidden");
+  setTimeout(() => msg.classList.add("hidden"), 2000);
+}
+
+function exportMarkdown() {
+  collectDay(currentDay);
+  let md = "# デザインスプリント 計画\n\n";
+  days.forEach((day, d) => {
+    const dd = getDay(d);
+    md += `## ${day.title}\n`;
+    md += `> ${day.subtitle}\n\n`;
+    md += `**ゴール:** ${dd.goal || "(未入力)"}\n\n`;
+    md += `**参加者:** ${dd.participants || "(未入力)"}\n\n`;
+    md += `**アクションアイテム:**\n`;
+    (dd.actions || []).forEach(a => { if (a) md += `- ${a}\n`; });
+    md += `\n**完了:** ${dd.done ? "✓" : "未完了"}\n\n---\n\n`;
+  });
+  navigator.clipboard.writeText(md).then(() => {
+    const msg = document.getElementById("copy-msg");
+    msg.classList.remove("hidden");
+    setTimeout(() => msg.classList.add("hidden"), 2000);
+  });
+}
+
+// Build panels
+const panelContainer = document.getElementById("panels");
+days.forEach((_, d) => {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = buildPanel(d);
+  panelContainer.appendChild(tmp.firstElementChild);
+});
+showDay(0);
+updateTabs();
+</script>
+</body>
+</html>
